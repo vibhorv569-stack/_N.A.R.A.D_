@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111827" />
+  <title>Universal AI Chat Interface</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111827;
+      --panel-2: #0f172a;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.18);
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.12);
+      --bubble-user: #1f2937;
+      --bubble-ai: #111827;
+      --shadow: 0 12px 30px rgba(0,0,0,.28);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    [data-theme="light"] {
+      --bg: #f3f4f6;
+      --panel: #ffffff;
+      --panel-2: #f9fafb;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: rgba(17, 24, 39, 0.12);
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.12);
+      --bubble-user: #eff6ff;
+      --bubble-ai: #ffffff;
+      --shadow: 0 12px 26px rgba(15, 23, 42, .08);
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      min-height: 100dvh;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    .app-shell { min-height: 100dvh; }
+    .panel { background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); }
+    .panel-soft { background: var(--panel-2); border: 1px solid var(--border); }
+    .chat-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148,163,184,.4) transparent;
+      overscroll-behavior: contain;
+    }
+    .chat-scroll::-webkit-scrollbar { width: 10px; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,.25); border-radius: 999px; }
+    .msg pre {
+      overflow-x: auto;
+      border-radius: 14px;
+      padding: 14px;
+      background: rgba(2, 6, 23, .9);
+      color: #e5e7eb;
+      border: 1px solid rgba(148,163,184,.14);
+    }
+    [data-theme="light"] .msg pre { background: #0f172a; }
+    .msg code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.92em; }
+    .msg p { margin: 0 0 0.65rem 0; }
+    .msg p:last-child { margin-bottom: 0; }
+    .msg a { color: #60a5fa; text-decoration: underline; }
+    .msg ul, .msg ol { margin: 0.5rem 0 0.75rem 1.15rem; }
+    .msg blockquote { border-left: 3px solid rgba(16,185,129,.55); padding-left: 12px; color: var(--muted); }
+    .fade-in { animation: fadeIn .18s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: rgba(148,163,184,.08);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: rgba(148,163,184,.08);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 10px 14px;
+      transition: transform .12s ease, background .12s ease, border-color .12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); background: rgba(148,163,184,.12); }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+    }
+    .btn-primary:hover { filter: brightness(1.03); }
+    .input, .textarea, .select {
+      width: 100%;
+      background: rgba(148,163,184,.08);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 16px;
+      outline: none;
+      transition: border-color .12s ease, box-shadow .12s ease;
+    }
+    .input:focus, .textarea:focus, .select:focus {
+      border-color: rgba(16,185,129,.65);
+      box-shadow: 0 0 0 3px rgba(16,185,129,.12);
+    }
+    .textarea { resize: none; min-height: 54px; max-height: 220px; }
+    .sidebar-card {
+      background: rgba(148,163,184,.06);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+    }
+    .sidebar-item.active { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.28); }
+    .overlay {
+      background: rgba(2, 6, 23, .58);
+      backdrop-filter: blur(3px);
+    }
+    .safe-pad { padding-bottom: calc(12px + var(--safe-bottom)); }
+    .mobile-composer {
+      position: sticky;
+      bottom: 0;
+      z-index: 10;
+      padding-bottom: calc(10px + var(--safe-bottom));
+      background: linear-gradient(to top, var(--bg) 78%, transparent);
+    }
+    .skeleton {
+      background: linear-gradient(90deg, rgba(148,163,184,.08), rgba(148,163,184,.18), rgba(148,163,184,.08));
+      background-size: 200% 100%;
+      animation: shimmer 1.3s infinite;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .sr-only-focusable:focus {
+      position: static !important; width: auto !important; height: auto !important; margin: 0 !important; overflow: visible !important; clip: auto !important;
+    }
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: var(--bg);
+      color: var(--text);
+      z-index: 9999;
+      font-size: 16px;
+      letter-spacing: 0.2px;
+    }
+  </style>
+</head>
+<body>
+  <a href="#main" class="sr-only sr-only-focusable">Skip to content</a>
+  <div id="loading">Loading App...</div>
+
+  <div id="app" class="app-shell flex min-h-screen flex-col opacity-0 transition-opacity duration-200">
+    <div class="flex flex-1 min-h-0">
+      <!-- Sidebar -->
+      <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-[86vw] max-w-sm -translate-x-full transform border-r border-white/10 panel transition-transform duration-200 md:static md:z-auto md:w-80 md:max-w-none md:translate-x-0 md:flex md:flex-col">
+        <div class="flex h-full flex-col">
+          <div class="flex items-center justify-between gap-2 border-b border-[var(--border)] p-4">
+            <div>
+              <div class="text-lg font-semibold">Universal AI</div>
+              <div class="text-xs text-[var(--muted)]">ChatGPT-style interface</div>
+            </div>
+            <button id="closeSidebarBtn" class="btn md:hidden" aria-label="Close sidebar">✕</button>
+          </div>
+
+          <div class="p-4 space-y-3 border-b border-[var(--border)]">
+            <button id="newChatBtn" class="btn-primary w-full">+ New Chat</button>
+            <button id="clearAllBtn" class="btn w-full">Clear All Chats</button>
+          </div>
+
+          <div class="flex-1 min-h-0 overflow-y-auto chat-scroll p-3 space-y-2" id="chatList"></div>
+
+          <div class="border-t border-[var(--border)] p-4 text-xs text-[var(--muted)] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span>Theme</span>
+              <button id="themeToggle" class="chip" type="button">Toggle</button>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>Settings</span>
+              <button id="settingsBtn" class="chip" type="button">Open</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main -->
+      <div class="flex min-w-0 flex-1 flex-col">
+        <header class="sticky top-0 z-30 border-b border-[var(--border)] panel/90 backdrop-blur supports-[backdrop-filter]:bg-opacity-80">
+          <div class="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
+            <div class="flex items-center gap-2 min-w-0">
+              <button id="sidebarToggle" class="btn md:hidden" aria-label="Open sidebar">☰</button>
+              <div class="min-w-0">
+                <div id="chatTitle" class="truncate text-base font-semibold">New Chat</div>
+                <div id="chatSubtitle" class="truncate text-xs text-[var(--muted)]">OpenRouter connected conversation</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
+              <button id="modeBtn" class="btn hidden sm:inline-flex" type="button">Text</button>
+              <button id="settingsBtn2" class="btn" type="button">⚙️</button>
+            </div>
+          </div>
+        </header>
+
+        <main id="main" class="flex-1 min-h-0 overflow-y-auto chat-scroll px-3 py-4 sm:px-4">
+          <div id="messages" class="mx-auto flex w-full max-w-4xl flex-col gap-4"></div>
+        </main>
+
+        <footer class="mobile-composer border-t border-[var(--border)] panel/95 backdrop-blur">
+          <div class="mx-auto w-full max-w-4xl px-3 pt-3 sm:px-4">
+            <div id="attachmentPreview" class="mb-3 flex flex-wrap gap-2"></div>
+            <div class="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+              <button id="attachBtn" class="chip" type="button">📎 Attach</button>
+              <button id="imageModeBtn" class="chip" type="button">🖼 Image mode</button>
+              <button id="stopBtn" class="chip hidden" type="button">⏹ Stop</button>
+              <span id="statusText"></span>
+            </div>
+            <div class="flex items-end gap-2 pb-3">
+              <input id="fileInput" type="file" class="hidden" multiple accept="image/*,text/plain,.txt,.md,.csv,.json,.pdf" />
+              <textarea id="promptInput" class="textarea flex-1 px-4 py-3" rows="1" placeholder="Message... (Enter to send, Shift+Enter for newline)"></textarea>
+              <button id="sendBtn" class="btn-primary shrink-0 px-5 py-3 font-medium" type="button">Send</button>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 overlay">
+    <div class="panel w-full max-w-2xl max-h-[92vh] overflow-hidden rounded-3xl">
+      <div class="flex items-center justify-between border-b border-[var(--border)] p-4 sm:p-5">
+        <div>
+          <div class="text-lg font-semibold">Settings</div>
+          <div class="text-xs text-[var(--muted)]">API key, model, system prompt, and chat preferences</div>
+        </div>
+        <button id="closeSettingsBtn" class="btn" type="button">✕</button>
+      </div>
+      <div class="max-h-[calc(92vh-70px)] overflow-y-auto chat-scroll p-4 sm:p-5 space-y-4">
+        <div class="grid gap-4 md:grid-cols-2">
+          <label class="block space-y-2">
+            <span class="text-sm font-medium">OpenRouter API Key</span>
+            <input id="apiKeyInput" class="input px-4 py-3" type="password" placeholder="sk-or-..." autocomplete="off" />
+          </label>
+          <label class="block space-y-2">
+            <span class="text-sm font-medium">Model</span>
+            <input id="modelInput" class="input px-4 py-3" type="text" placeholder="gpt-4o-mini" />
+          </label>
+        </div>
+        <label class="flex items-center gap-3 rounded-2xl border border-[var(--border)] p-3">
+          <input id="chatPromptToggle" type="checkbox" class="h-4 w-4" />
+          <div>
+            <div class="font-medium">Use a custom prompt for this chat</div>
+            <div class="text-xs text-[var(--muted)]">Keeps prompt separate from the global default.</div>
+          </div>
+        </label>
+        <div class="grid gap-4 md:grid-cols-2">
+          <label class="block space-y-2 md:col-span-2">
+            <span class="text-sm font-medium">Global System Prompt</span>
+            <textarea id="systemPromptInput" class="textarea w-full px-4 py-3" rows="6" placeholder="You are a helpful assistant..."></textarea>
+          </label>
+          <label class="block space-y-2 md:col-span-2">
+            <span class="text-sm font-medium">Current Chat Prompt Override</span>
+            <textarea id="chatSystemPromptInput" class="textarea w-full px-4 py-3" rows="6" placeholder="Applies only when enabled above."></textarea>
+          </label>
+        </div>
+        <div class="flex flex-wrap gap-2 justify-end border-t border-[var(--border)] pt-4">
+          <button id="resetPromptBtn" class="btn" type="button">Reset Prompt</button>
+          <button id="saveSettingsBtn" class="btn-primary px-5 py-3" type="button">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const LS = {
+        chats: 'uai_chats_v1',
+        activeChatId: 'uai_active_chat_v1',
+        apiKey: 'uai_api_key_v1',
+        model: 'uai_model_v1',
+        theme: 'uai_theme_v1',
+        systemPrompt: 'uai_system_prompt_v1'
+      };
+
+      const state = {
+        chats: [],
+        activeChatId: null,
+        theme: localStorage.getItem(LS.theme) || 'dark',
+        apiKey: localStorage.getItem(LS.apiKey) || '',
+        model: localStorage.getItem(LS.model) || 'gpt-4o-mini',
+        systemPrompt: localStorage.getItem(LS.systemPrompt) || 'You are a helpful, concise, and accurate assistant.',
+        isSending: false,
+        abortController: null,
+        sidebarOpen: false,
+        composerMode: 'text',
+        pendingFiles: []
+      };
+
+      const els = {};
+      const $ = (id) => document.getElementById(id);
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function safeText(str) { return (str == null ? '' : String(str)); }
+
+      function uid() {
+        return 'c_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
+      }
+
+      function now() { return Date.now(); }
+
+      function loadChats() {
+        try {
+          const raw = localStorage.getItem(LS.chats);
+          const parsed = raw ? JSON.parse(raw) : [];
+          state.chats = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          state.chats = [];
+        }
+        if (!state.chats.length) {
+          const chat = newChat({ focus: false });
+          chat.messages.push({ role: 'assistant', content: 'Hi! I am ready. Add your OpenRouter API key in Settings, then send a message.' });
+          persist();
+        }
+        const savedActive = localStorage.getItem(LS.activeChatId);
+        const found = state.chats.find(c => c.id === savedActive) || state.chats[0];
+        state.activeChatId = found?.id || null;
+      }
+
+      function persist() {
+        localStorage.setItem(LS.chats, JSON.stringify(state.chats));
+        if (state.activeChatId) localStorage.setItem(LS.activeChatId, state.activeChatId);
+        localStorage.setItem(LS.apiKey, state.apiKey);
+        localStorage.setItem(LS.model, state.model);
+        localStorage.setItem(LS.theme, state.theme);
+        localStorage.setItem(LS.systemPrompt, state.systemPrompt);
+      }
+
+      function getActiveChat() {
+        return state.chats.find(c => c.id === state.activeChatId) || state.chats[0] || null;
+      }
+
+      function updateChatTitle(chat) {
+        if (!chat) return;
+        const firstUser = chat.messages.find(m => m.role === 'user' && m.content && String(m.content).trim());
+        if (chat.title === 'New Chat' && firstUser) {
+          chat.title = String(firstUser.content).trim().slice(0, 40) || 'New Chat';
+        }
+      }
+
+      function newChat(opts = {}) {
+        const chat = {
+          id: uid(),
+          title: 'New Chat',
+          createdAt: now(),
+          updatedAt: now(),
+          systemPrompt: '',
+          useCustomPrompt: false,
+          messages: []
+        };
+        state.chats.unshift(chat);
+        state.activeChatId = chat.id;
+        if (opts.focus !== false) {
+          renderAll();
+          closeSidebarOnMobile();
+        }
+        persist();
+        return chat;
+      }
+
+      function duplicateChat(chat) {
+        const copy = JSON.parse(JSON.stringify(chat));
+        copy.id = uid();
+        copy.title = chat.title + ' Copy';
+        copy.createdAt = now();
+        copy.updatedAt = now();
+        state.chats.unshift(copy);
+        state.activeChatId = copy.id;
+        persist();
+        renderAll();
+      }
+
+      function deleteChat(id) {
+        if (state.chats.length <= 1) return;
+        state.chats = state.chats.filter(c => c.id !== id);
+        if (!state.chats.find(c => c.id === state.activeChatId)) state.activeChatId = state.chats[0].id;
+        persist();
+        renderAll();
+      }
+
+      function clearAllChats() {
+        if (!confirm('Clear all chats? This cannot be undone.')) return;
+        state.chats = [];
+        const chat = newChat({ focus: false });
+        chat.messages.push({ role: 'assistant', content: 'All chats cleared. Start a new conversation.' });
+        persist();
+        renderAll();
+      }
+
+      function saveChat(chat) {
+        chat.updatedAt = now();
+        updateChatTitle(chat);
+        persist();
+      }
+
+      function setTheme(theme) {
+        state.theme = theme === 'light' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', state.theme);
+        const themeColor = state.theme === 'dark' ? '#111827' : '#f3f4f6';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', themeColor);
+        persist();
+      }
+
+      function toggleTheme() { setTheme(state.theme === 'dark' ? 'light' : 'dark'); }
+
+      function openSidebar() {
+        state.sidebarOpen = true;
+        els.sidebar.classList.remove('-translate-x-full');
+        els.sidebar.classList.add('translate-x-0');
+        els.overlay.classList.remove('hidden');
+      }
+
+      function closeSidebarOnMobile() {
+        if (window.innerWidth < 768) closeSidebar();
+      }
+
+      function closeSidebar() {
+        state.sidebarOpen = false;
+        els.sidebar.classList.add('-translate-x-full');
+        els.sidebar.classList.remove('translate-x-0');
+        els.overlay.classList.add('hidden');
+      }
+
+      function openSettings() {
+        const chat = getActiveChat();
+        els.apiKeyInput.value = state.apiKey;
+        els.modelInput.value = state.model;
+        els.systemPromptInput.value = state.systemPrompt;
+        els.chatSystemPromptInput.value = chat?.systemPrompt || '';
+        els.chatPromptToggle.checked = !!chat?.useCustomPrompt;
+        els.settingsModal.classList.remove('hidden');
+        els.settingsModal.classList.add('flex');
+      }
+
+      function closeSettings() {
+        els.settingsModal.classList.add('hidden');
+        els.settingsModal.classList.remove('flex');
+      }
+
+      function renderChatList() {
+        els.chatList.innerHTML = '';
+        if (!state.chats.length) {
+          els.chatList.innerHTML = '<div class="p-3 text-sm text-[var(--muted)]">No chats yet.</div>';
+          return;
+        }
+        state.chats.forEach(chat => {
+          const active = chat.id === state.activeChatId;
+          const item = document.createElement('div');
+          item.className = 'sidebar-card sidebar-item ' + (active ? 'active' : '') + ' p-3 cursor-pointer';
+          item.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="truncate font-medium text-sm">${escapeHtml(chat.title || 'New Chat')}</div>
+                <div class="mt-1 text-[11px] text-[var(--muted)] truncate">${escapeHtml(new Date(chat.updatedAt || chat.createdAt).toLocaleString())}</div>
+              </div>
+              <button class="chat-menu btn px-2 py-1 text-xs" type="button" aria-label="Chat actions">⋯</button>
+            </div>`;
+          item.addEventListener('click', (e) => {
+            if (e.target.closest('.chat-menu')) return;
+            state.activeChatId = chat.id;
+            persist();
+            renderAll();
+            closeSidebarOnMobile();
+          });
+          item.querySelector('.chat-menu').addEventListener('click', (e) => {
+            e.stopPropagation();
+            showChatMenu(chat);
+          });
+          els.chatList.appendChild(item);
+        });
+      }
+
+      function showChatMenu(chat) {
+        const choice = prompt('Type a command for this chat: rename, duplicate, delete');
+        if (!choice) return;
+        const cmd = choice.toLowerCase().trim();
+        if (cmd === 'rename') {
+          const title = prompt('New chat name:', chat.title || 'New Chat');
+          if (title && title.trim()) {
+            chat.title = title.trim();
+            saveChat(chat);
+            renderAll();
+          }
+        } else if (cmd === 'duplicate') {
+          duplicateChat(chat);
+        } else if (cmd === 'delete') {
+          if (confirm('Delete this chat?')) deleteChat(chat.id);
+        } else {
+          alert('Available commands: rename, duplicate, delete');
+        }
+      }
+
+      function renderAttachments() {
+        els.attachmentPreview.innerHTML = '';
+        state.pendingFiles.forEach((file, index) => {
+          const chip = document.createElement('div');
+          chip.className = 'chip max-w-full';
+          chip.innerHTML = `<span class="truncate max-w-[220px]">${escapeHtml(file.name)}</span><button type="button" aria-label="Remove attachment">✕</button>`;
+          chip.querySelector('button').addEventListener('click', () => {
+            state.pendingFiles.splice(index, 1);
+            renderAttachments();
+          });
+          els.attachmentPreview.appendChild(chip);
+        });
+      }
+
+      function formatMessageContent(msg) {
+        if (msg.type === 'image') {
+          return `
+            <div class="space-y-3">
+              <div class="text-sm text-[var(--muted)]">Image generation</div>
+              <img src="${escapeHtml(msg.imageUrl)}" alt="Generated image" class="max-w-full rounded-2xl border border-[var(--border)] shadow-lg" />
+              ${msg.caption ? `<div class="text-sm">${escapeHtml(msg.caption)}</div>` : ''}
+            </div>`;
+        }
+
+        const attachmentBlock = Array.isArray(msg.attachments) && msg.attachments.length
+          ? `<div class="mt-3 space-y-3">${msg.attachments.map((file) => {
+              if (file.kind === 'image' && file.dataUrl) {
+                return `
+                  <div class="space-y-2">
+                    <div class="chip">🖼 ${escapeHtml(file.name)}</div>
+                    <img src="${escapeHtml(file.dataUrl)}" alt="${escapeHtml(file.name)}" class="max-w-full rounded-2xl border border-[var(--border)]" />
+                  </div>`;
+              }
+              if (file.text) {
+                return `
+                  <div class="space-y-2 rounded-2xl border border-[var(--border)] p-3">
+                    <div class="chip">📄 ${escapeHtml(file.name)}</div>
+                    <div class="max-h-40 overflow-auto whitespace-pre-wrap text-sm text-[var(--muted)]">${escapeHtml(file.text.slice(0, 700))}</div>
+                  </div>`;
+              }
+              return `<div class="chip">📎 ${escapeHtml(file.name)}</div>`;
+            }).join('')}</div>`
+          : '';
+
+        if (msg.type === 'files') {
+          const items = (msg.files || []).map(f => `<div class="chip">${escapeHtml(f.name)}<span class="text-[10px] text-[var(--muted)]">${escapeHtml(f.kind || '')}</span></div>`).join('');
+          return `<div class="space-y-2">${items}${msg.content ? `<div class="msg">${renderMarkdown(msg.content)}</div>` : ''}</div>`;
+        }
+
+        return `${attachmentBlock}${renderMarkdown(msg.content || '')}`;
+      }
+
+      function renderMarkdown(text) {
+        const raw = safeText(text);
+        if (!window.marked) return '<div class="whitespace-pre-wrap">' + escapeHtml(raw) + '</div>';
+        return marked.parse(raw, { breaks: true, gfm: true });
+      }
+
+      function renderMessages() {
+        const chat = getActiveChat();
+        els.messages.innerHTML = '';
+
+        if (!chat) {
+          els.messages.innerHTML = '<div class="panel-soft rounded-3xl p-6 text-center text-[var(--muted)]">Start a new chat.</div>';
+          return;
+        }
+
+        if (!chat.messages.length) {
+          els.messages.innerHTML = `
+            <div class="panel-soft rounded-3xl p-6 text-center text-[var(--muted)] fade-in">
+              <div class="text-lg font-semibold text-[var(--text)]">How can I help today?</div>
+              <div class="mt-2 text-sm">Send a message, attach files, or switch to image mode.</div>
+            </div>`;
+          return;
+        }
+
+        chat.messages.forEach((msg, index) => {
+          const wrap = document.createElement('div');
+          const isUser = msg.role === 'user';
+          const align = isUser ? 'items-end' : 'items-start';
+          const bubble = isUser ? 'bg-[var(--bubble-user)]' : 'bg-[var(--bubble-ai)]';
+          wrap.className = `msg fade-in flex flex-col ${align}`;
+          wrap.innerHTML = `
+            <div class="max-w-[92%] sm:max-w-[84%] rounded-3xl border border-[var(--border)] ${bubble} px-4 py-3 shadow-sm">
+              ${formatMessageContent(msg)}
+            </div>
+            <div class="mt-1 px-2 text-[10px] text-[var(--muted)]">${isUser ? 'You' : 'AI'}</div>`;
+          els.messages.appendChild(wrap);
+        });
+
+        requestAnimationFrame(() => {
+          els.main.scrollTop = els.main.scrollHeight;
+        });
+      }
+
+      function renderHeader() {
+        const chat = getActiveChat();
+        els.chatTitle.textContent = chat?.title || 'New Chat';
+        els.chatSubtitle.textContent = state.composerMode === 'image' ? 'Image generation mode' : 'OpenRouter connected conversation';
+        els.modeBtn.textContent = state.composerMode === 'image' ? 'Image' : 'Text';
+        els.imageModeBtn.classList.toggle('bg-[var(--accent-soft)]', state.composerMode === 'image');
+        els.imageModeBtn.classList.toggle('border-[rgba(16,185,129,.4)]', state.composerMode === 'image');
+      }
+
+      function renderStatus(text, error = false) {
+        els.statusText.textContent = text || '';
+        els.statusText.style.color = error ? '#f87171' : 'var(--muted)';
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderChatList();
+        renderMessages();
+        renderAttachments();
+      }
+
+      function makeTypewriter(messageRef) {
+        let target = String(messageRef.content || '');
+        let visible = String(messageRef.content || '');
+        let raf = 0;
+        let active = false;
+
+        const step = () => {
+          if (!active) return;
+          if (visible.length < target.length) {
+            const diff = target.length - visible.length;
+            visible += target.slice(visible.length, visible.length + Math.max(1, Math.min(3, Math.ceil(diff / 8))));
+            messageRef.content = visible;
+            renderMessages();
+            raf = requestAnimationFrame(step);
+          } else {
+            active = false;
+            cancelAnimationFrame(raf);
+          }
+        };
+
+        return {
+          push(nextText) {
+            target = String(nextText || '');
+            if (!active) {
+              active = true;
+              raf = requestAnimationFrame(step);
+            }
+          },
+          finish() {
+            target = String(target || '');
+            visible = target;
+            messageRef.content = visible;
+            renderMessages();
+            active = false;
+            cancelAnimationFrame(raf);
+          }
+        };
+      }
+
+      async function readFileToText(file) {
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (file.type.startsWith('text/') || ['txt', 'md', 'csv', 'json', 'log', 'js', 'ts', 'html', 'css', 'py'].includes(ext)) {
+          return await file.text();
+        }
+        if (file.type === 'application/pdf' || ext === 'pdf') {
+          try {
+            if (window.pdfjsLib) {
+              if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+              }
+              const buffer = await file.arrayBuffer();
+              const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+              let out = '';
+              const maxPages = Math.min(2, pdf.numPages);
+              for (let i = 1; i <= maxPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                const strings = content.items.map(item => item.str).join(' ');
+                out += `\n\n[PDF page ${i}]\n${strings}`;
+              }
+              return out.trim() || '[PDF attached, but no text could be extracted.]';
+            }
+          } catch (err) {
+            return `[PDF attached: ${file.name}]`;
+          }
+          return `[PDF attached: ${file.name}]`;
+        }
+        return '';
+      }
+
+      async function buildAttachmentSummary(files) {
+        const entries = [];
+        for (const file of files) {
+          const kind = file.type.startsWith('image/') ? 'image' : file.type === 'application/pdf' ? 'pdf' : 'file';
+          const item = { name: file.name, kind, mime: file.type };
+          if (kind === 'image') {
+            item.dataUrl = await fileToDataUrl(file);
+          } else {
+            const text = await readFileToText(file);
+            if (text) item.text = text.slice(0, 8000);
+          }
+          entries.push(item);
+        }
+        return entries;
+      }
+
+      function fileToDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function getMessagesForModel(chat) {
+        const messages = [];
+        const systemParts = [];
+        if (state.systemPrompt.trim()) systemParts.push(state.systemPrompt.trim());
+        if (chat?.useCustomPrompt && chat.systemPrompt?.trim()) systemParts.push(chat.systemPrompt.trim());
+        if (systemParts.length) messages.push({ role: 'system', content: systemParts.join('\n\n') });
+        for (const m of chat.messages) {
+          if (m.role === 'assistant' && m.type === 'image') continue;
+          if (m.role === 'user' && m.content && Array.isArray(m.attachments) && m.attachments.length) {
+            const attachmentText = m.attachments.map(a => a.text ? `\n\n[Attachment: ${a.name}]\n${a.text}` : `\n\n[Attachment: ${a.name}]`).join('');
+            messages.push({ role: 'user', content: String(m.content) + attachmentText });
+          } else if (m.content) {
+            messages.push({ role: m.role, content: m.content });
+          }
+        }
+        return messages;
+      }
+
+      async function sendMessage() {
+        const chat = getActiveChat();
+        if (!chat || state.isSending) return;
+        const text = els.promptInput.value.trim();
+        const hasFiles = state.pendingFiles.length > 0;
+
+        if (!text && !hasFiles) return;
+
+        if (state.composerMode === 'image') {
+          await generateImage(text || 'abstract composition');
+          return;
+        }
+
+        const attachments = hasFiles ? await buildAttachmentSummary(state.pendingFiles) : [];
+        const userMsg = {
+          role: 'user',
+          content: text || (hasFiles ? 'Attached files.' : ''),
+          attachments: attachments.length ? attachments : undefined
+        };
+        chat.messages.push(userMsg);
+        els.promptInput.value = '';
+        state.pendingFiles = [];
+        saveChat(chat);
+        renderAll();
+
+        if (!state.apiKey.trim()) {
+          chat.messages.push({ role: 'assistant', content: 'Please add your OpenRouter API key in Settings.' });
+          saveChat(chat);
+          renderAll();
+          return;
+        }
+
+        state.isSending = true;
+        els.stopBtn.classList.remove('hidden');
+        renderStatus('Thinking...');
+        const assistantMsg = { role: 'assistant', content: '' };
+        chat.messages.push(assistantMsg);
+        saveChat(chat);
+        renderAll();
+
+        const controller = new AbortController();
+        state.abortController = controller;
+
+        try {
+          const payload = {
+            model: state.model || 'gpt-4o-mini',
+            stream: true,
+            messages: getMessagesForModel(chat)
+          };
+
+          const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + state.apiKey.trim(),
+              'HTTP-Referer': location.origin,
+              'X-Title': 'Universal AI Chat Interface'
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            throw new Error('API error ' + res.status + (errText ? ': ' + errText.slice(0, 180) : ''));
+          }
+
+          const reader = res.body?.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let rawText = '';
+          let done = false;
+
+          const pump = async () => {
+            while (!done) {
+              const { value, done: streamDone } = await reader.read();
+              if (streamDone) break;
+              buffer += decoder.decode(value, { stream: true });
+              const parts = buffer.split('\n');
+              buffer = parts.pop() || '';
+              for (const line of parts) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith('data:')) continue;
+                const data = trimmed.slice(5).trim();
+                if (data === '[DONE]') {
+                  done = true;
+                  break;
+                }
+                try {
+                  const json = JSON.parse(data);
+                  const token = json?.choices?.[0]?.delta?.content || '';
+                  if (token) rawText += token;
+                } catch {
+                  // Ignore malformed chunks.
+                }
+              }
+              assistantMsg.content = rawText;
+              renderMessages();
+            }
+          };
+
+          await pump();
+          assistantMsg.content = rawText || 'I did not receive a response.';
+          saveChat(chat);
+          renderAll();
+          renderStatus('');
+        } catch (err) {
+          const message = err?.name === 'AbortError' ? 'Generation stopped.' : (err?.message || 'Request failed.');
+          assistantMsg.content = message;
+          saveChat(chat);
+          renderAll();
+          renderStatus(message, true);
+        } finally {
+          state.isSending = false;
+          state.abortController = null;
+          els.stopBtn.classList.add('hidden');
+          renderAll();
+        }
+      }
+
+      async function generateImage(prompt) {
+        const chat = getActiveChat();
+        if (!chat) return;
+        const cleanPrompt = (prompt || '').trim() || 'abstract image';
+        chat.messages.push({ role: 'user', content: cleanPrompt });
+        saveChat(chat);
+        renderAll();
+
+        renderStatus('Generating image...');
+        const encoded = encodeURIComponent(cleanPrompt + ', high quality, modern, detailed, clean composition');
+        const url = 'https://image.pollinations.ai/prompt/' + encoded + '?width=1024&height=1024&nologo=true';
+        chat.messages.push({ role: 'assistant', type: 'image', imageUrl: url, caption: cleanPrompt });
+        saveChat(chat);
+        renderAll();
+        renderStatus('');
+        state.composerMode = 'text';
+        renderHeader();
+      }
+
+      function stopGeneration() {
+        if (state.abortController) state.abortController.abort();
+      }
+
+      function bindEvents() {
+        els.sidebarToggle.addEventListener('click', openSidebar);
+        els.closeSidebarBtn.addEventListener('click', closeSidebar);
+        els.overlay.addEventListener('click', closeSidebar);
+        els.themeToggle.addEventListener('click', toggleTheme);
+        els.settingsBtn.addEventListener('click', openSettings);
+        els.settingsBtn2.addEventListener('click', openSettings);
+        els.closeSettingsBtn.addEventListener('click', closeSettings);
+        els.newChatBtn.addEventListener('click', () => { newChat(); renderAll(); });
+        els.clearAllBtn.addEventListener('click', clearAllChats);
+        els.sendBtn.addEventListener('click', sendMessage);
+        els.stopBtn.addEventListener('click', stopGeneration);
+        els.attachBtn.addEventListener('click', () => els.fileInput.click());
+        els.fileInput.addEventListener('change', async () => {
+          const files = Array.from(els.fileInput.files || []);
+          state.pendingFiles.push(...files);
+          els.fileInput.value = '';
+          renderAttachments();
+        });
+        els.imageModeBtn.addEventListener('click', () => {
+          state.composerMode = state.composerMode === 'image' ? 'text' : 'image';
+          renderHeader();
+          renderStatus(state.composerMode === 'image' ? 'Image mode enabled' : 'Text mode enabled');
+        });
+        els.modeBtn.addEventListener('click', () => {
+          state.composerMode = state.composerMode === 'image' ? 'text' : 'image';
+          renderHeader();
+        });
+        els.promptInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+          }
+        });
+        els.saveSettingsBtn.addEventListener('click', () => {
+          state.apiKey = els.apiKeyInput.value.trim();
+          state.model = els.modelInput.value.trim() || 'gpt-4o-mini';
+          state.systemPrompt = els.systemPromptInput.value.trim() || 'You are a helpful, concise, and accurate assistant.';
+          const chat = getActiveChat();
+          if (chat) {
+            chat.useCustomPrompt = !!els.chatPromptToggle.checked;
+            chat.systemPrompt = els.chatSystemPromptInput.value.trim();
+            saveChat(chat);
+          }
+          persist();
+          closeSettings();
+          renderAll();
+        });
+        els.resetPromptBtn.addEventListener('click', () => {
+          els.systemPromptInput.value = 'You are a helpful, concise, and accurate assistant.';
+          els.chatSystemPromptInput.value = '';
+          els.chatPromptToggle.checked = false;
+        });
+        window.addEventListener('resize', () => {
+          if (window.innerWidth >= 768) {
+            els.overlay.classList.add('hidden');
+            state.sidebarOpen = false;
+          } else if (!state.sidebarOpen) {
+            els.sidebar.classList.add('-translate-x-full');
+            els.sidebar.classList.remove('translate-x-0');
+          }
+        });
+        window.addEventListener('beforeunload', persist);
+      }
+
+      function initPdfJs() {
+        if (!window.pdfjsLib) return;
+        try {
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+        } catch {}
+      }
+
+      function init() {
+        els.app = $('app');
+        els.loading = $('loading');
+        els.sidebar = $('sidebar');
+        els.overlay = document.createElement('div');
+        els.overlay.id = 'overlay';
+        els.overlay.className = 'overlay fixed inset-0 z-30 hidden md:hidden';
+        document.body.appendChild(els.overlay);
+
+        const ids = ['chatList','newChatBtn','clearAllBtn','themeToggle','settingsBtn','settingsBtn2','closeSettingsBtn','saveSettingsBtn','resetPromptBtn','apiKeyInput','modelInput','systemPromptInput','chatSystemPromptInput','chatPromptToggle','sidebarToggle','closeSidebarBtn','messages','chatTitle','chatSubtitle','modeBtn','imageModeBtn','attachBtn','fileInput','attachmentPreview','promptInput','sendBtn','statusText','settingsModal','stopBtn','main'];
+        ids.forEach(id => els[id] = $(id));
+
+        if (!window.marked) {
+          console.warn('marked.js failed to load; markdown rendering will be plain text.');
+        } else {
+          marked.setOptions({ breaks: true, gfm: true });
+        }
+
+        loadChats();
+        setTheme(state.theme);
+        initPdfJs();
+        bindEvents();
+        renderAll();
+        renderStatus('Ready');
+        els.app.classList.remove('opacity-0');
+        els.loading.style.display = 'none';
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
